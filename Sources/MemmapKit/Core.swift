@@ -1,4 +1,5 @@
 import CMemmapCore
+import CoreGraphics
 import Foundation
 
 // Swift access to the shared Rust core. The JSON shapes match core/src/app.rs.
