@@ -51,7 +51,7 @@ The README screenshot uses made-up data. To regenerate it, build with `scripts/b
 
 `main` accepts changes only through pull requests:
 
-- The `python` and `swift` CI checks must pass. The `rust` and `windows-app` checks run too.
+- The `python`, `swift`, `rust (macos-latest)`, `rust (windows-latest)` and `windows-app` CI checks must pass.
 - Every commit must be signed, and the signing key must be registered on your GitHub account.
 - Pull requests are squash-merged, so the PR title and description become the commit on `main`.
 
