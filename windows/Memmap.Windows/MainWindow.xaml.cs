@@ -102,7 +102,7 @@ public sealed partial class MainWindow : Window
             StatusText.Text = panel.Status.Text;
             StatusText.Foreground = panel.Status.IsError
                 ? new SolidColorBrush(Colors.IndianRed)
-                : (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
+                : SecondaryBrush();
             ToolTipService.SetToolTip(StatusText, panel.Status.Text);
 
             Loading.IsActive = !panel.HasTree;
@@ -135,11 +135,17 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    // Theme resources come back as WinRT objects; a hard cast can throw under Native AOT.
+    private static Brush SecondaryBrush() =>
+        Application.Current.Resources.TryGetValue("TextFillColorSecondaryBrush", out var value) && value is Brush brush
+            ? brush
+            : new SolidColorBrush(Colors.Gray);
+
     private void BuildDetails(Panel panel)
     {
         var children = DetailsPanel.Children;
         children.Clear();
-        var secondary = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
+        var secondary = SecondaryBrush();
         if (panel.Details is not { } d)
         {
             children.Add(new TextBlock { Text = panel.Hint, TextWrapping = TextWrapping.Wrap, Foreground = secondary });
@@ -149,7 +155,7 @@ public sealed partial class MainWindow : Window
         children.Add(new TextBlock
         {
             Text = d.Name, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true,
-            Style = (Style)Application.Current.Resources["SubtitleTextBlockStyle"], FontSize = 16,
+            FontWeight = FontWeights.SemiBold, FontSize = 16,
         });
 
         if (d.Process is { } p)
@@ -188,16 +194,9 @@ public sealed partial class MainWindow : Window
             var row = d.Rows[i];
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var label = new TextBlock { Text = row.Label, TextWrapping = TextWrapping.Wrap };
-            var value = new TextBlock
-            {
-                Text = row.Value, HorizontalAlignment = HorizontalAlignment.Right,
-                Foreground = row.Tone switch
-                {
-                    "up" => new SolidColorBrush(Colors.IndianRed),
-                    "down" => new SolidColorBrush(Colors.SeaGreen),
-                    _ => (Brush)Application.Current.Resources["TextFillColorPrimaryBrush"],
-                },
-            };
+            var value = new TextBlock { Text = row.Value, HorizontalAlignment = HorizontalAlignment.Right };
+            if (row.Tone == "up") value.Foreground = new SolidColorBrush(Colors.IndianRed);
+            else if (row.Tone == "down") value.Foreground = new SolidColorBrush(Colors.SeaGreen);
             Grid.SetRow(label, i);
             Grid.SetRow(value, i);
             Grid.SetColumn(value, 1);
@@ -298,7 +297,7 @@ public sealed partial class MainWindow : Window
             }
         }
 
-        var accent = (Color)Application.Current.Resources["SystemAccentColor"];
+        var accent = Application.Current.Resources.TryGetValue("SystemAccentColor", out var a) && a is Color c ? c : Color.FromArgb(255, 0, 120, 212);
         var background = Root.ActualTheme == ElementTheme.Dark ? Color.FromArgb(255, 32, 32, 32) : Color.FromArgb(255, 243, 243, 243);
         foreach (var box in scene.Boxes)
         {
