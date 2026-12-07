@@ -34,9 +34,9 @@ private func demoApp(_ settings: String? = nil) throws -> CoreApp {
 }
 
 @Test func settingsRoundTrip() throws {
-  let app = try demoApp(#"{"mode":"footprint","grouping":"processTree","interval":5}"#)
+  let app = try demoApp(#"{"mode":"footprint","grouping":"processTree","interval":7.5}"#)
   let settings = try #require(app.panel()?.settings)
-  #expect(settings.mode == "footprint" && settings.grouping == "processTree" && settings.interval == 5)
+  #expect(settings.mode == "footprint" && settings.grouping == "processTree" && settings.interval == 7.5)
   #expect(app.dispatch("setMode", ["mode": "sharedSplit"]).contains([.saveSettings, .refreshNow]))
   #expect(app.wantsSplit && app.settingsJSON.contains("sharedSplit"))
 }

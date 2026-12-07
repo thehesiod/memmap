@@ -25,7 +25,7 @@ impl Default for Settings {
             mode: Mode::Rss,
             include_compressed: true,
             grouping: Grouping::App,
-            interval: 2.0,
+            interval: 5.0,
             paused: false,
         }
     }

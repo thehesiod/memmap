@@ -137,7 +137,7 @@ fn settings_changes_report_effects() {
         "below the minimum is ignored"
     );
     assert_eq!(
-        app.dispatch(Action::SetInterval { value: 5.0 }),
+        app.dispatch(Action::SetInterval { value: 10.0 }),
         effects::PANEL | effects::SAVE_SETTINGS | effects::RESCHEDULE
     );
     assert_eq!(

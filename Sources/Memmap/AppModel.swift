@@ -89,7 +89,7 @@ final class AppModel {
     while !Task.isCancelled {
       if wakeRequested { return }
       let paused = settings?.paused ?? false
-      let duration: Duration = paused ? .seconds(31_536_000) : .seconds(settings?.interval ?? 2)
+      let duration: Duration = paused ? .seconds(31_536_000) : .seconds(settings?.interval ?? 5)
       let task = Task { (try? await Task.sleep(for: duration)) != nil }
       sleepTask = task
       let elapsed = await task.value

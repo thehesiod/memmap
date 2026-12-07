@@ -42,7 +42,7 @@ fn round_trip_through_the_c_interface() {
         assert!(!mm_app_wants_split(app));
         let settings: serde_json::Value =
             serde_json::from_str(&take(mm_app_settings_json(app))).unwrap();
-        assert_eq!(settings["interval"], 2.0);
+        assert_eq!(settings["interval"], 5.0);
         mm_app_free(app);
     }
 }
