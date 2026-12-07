@@ -2,3 +2,8 @@ __pycache__/
 .build/
 *.app/
 .DS_Store
+target/
+bin/
+obj/
+*.user
+/dist/

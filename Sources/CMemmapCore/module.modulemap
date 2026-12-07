@@ -1,0 +1,4 @@
+module CMemmapCore [system] {
+  header "memmap_core.h"
+  export *
+}

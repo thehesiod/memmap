@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="Memmap.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:win2d="using:Microsoft.Graphics.Canvas.UI.Xaml"
+    Title="memmap">
+    <Window.SystemBackdrop>
+        <MicaBackdrop />
+    </Window.SystemBackdrop>
+
+    <Grid x:Name="Root">
+        <Grid.KeyboardAccelerators>
+            <KeyboardAccelerator Key="R" Modifiers="Control" Invoked="OnRefreshNow" />
+            <KeyboardAccelerator Key="F5" Invoked="OnRefreshNow" />
+        </Grid.KeyboardAccelerators>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Toolbar -->
+        <Grid Padding="12,6" BorderThickness="0,0,0,1"
+              BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+            <StackPanel Orientation="Horizontal" Spacing="16" VerticalAlignment="Center">
+                <StackPanel x:Name="ModeButtons" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center" />
+                <CheckBox x:Name="IncludeCompressed" Content="Include compressed" MinWidth="0"
+                          Click="OnIncludeCompressedClick" VerticalAlignment="Center" />
+                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <TextBlock Text="Group by" VerticalAlignment="Center" />
+                    <StackPanel x:Name="GroupingButtons" Orientation="Horizontal" Spacing="2" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <TextBlock Text="Refresh every" VerticalAlignment="Center" />
+                    <NumberBox x:Name="Interval" Width="110" SmallChange="0.5" LargeChange="5"
+                               SpinButtonPlacementMode="Inline" ValueChanged="OnIntervalChanged"
+                               ToolTipService.ToolTip="Seconds between refreshes, 0.5 to 3600" />
+                    <TextBlock Text="s" VerticalAlignment="Center" />
+                </StackPanel>
+                <Button x:Name="PauseButton" Content="Pause" Click="OnPauseClick" />
+            </StackPanel>
+        </Grid>
+
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="280" />
+            </Grid.ColumnDefinitions>
+
+            <Grid Padding="8,4,4,4">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <Grid Margin="4,2,4,6" ColumnSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <BreadcrumbBar x:Name="Breadcrumbs" ItemClicked="OnBreadcrumbClicked" VerticalAlignment="Center" />
+                    <TextBlock x:Name="StatusText" Grid.Column="1" VerticalAlignment="Center" FontSize="12"
+                               TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </Grid>
+                <win2d:CanvasControl x:Name="Canvas" Grid.Row="1" Draw="OnDraw" ClearColor="Transparent"
+                                     SizeChanged="OnCanvasSizeChanged" PointerMoved="OnPointerMoved"
+                                     PointerExited="OnPointerExited" Tapped="OnTapped" DoubleTapped="OnDoubleTapped" />
+                <ProgressRing x:Name="Loading" Grid.Row="1" IsActive="True" Width="48" Height="48" />
+            </Grid>
+
+            <ScrollViewer Grid.Column="1" BorderThickness="1,0,0,0" Padding="14,10"
+                          BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+                          Background="{ThemeResource LayerFillColorDefaultBrush}">
+                <StackPanel x:Name="DetailsPanel" Spacing="8" />
+            </ScrollViewer>
+        </Grid>
+    </Grid>
+</Window>

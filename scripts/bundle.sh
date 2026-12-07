@@ -11,6 +11,8 @@ for arg in "$@"; do
   esac
 done
 
+# The shared Rust core: Package.swift links core/target/release/libmemmap_core.a.
+cargo build --release --lib --manifest-path core/Cargo.toml
 swift build -c release
 bin="$(swift build -c release --show-bin-path)/Memmap"
 

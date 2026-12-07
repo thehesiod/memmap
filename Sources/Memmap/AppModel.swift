@@ -1,70 +1,46 @@
 import Foundation
-import MemmapCore
+import MemmapKit
 import Observation
 
+/// Holds the shared Rust core and runs the refresh loop. Views read `scene` and `panel`
+/// and change things with `send`.
 @MainActor @Observable
 final class AppModel {
-  var mode: Mode {
-    didSet {
-      guard mode != oldValue else { return }
-      defaults.set(mode.rawValue, forKey: "mode")
-      settingsChanged()
-      if (mode == .sharedSplit) != (oldValue == .sharedSplit) { wake() }
-    }
-  }
-  var includeCompressed: Bool {
-    didSet {
-      guard includeCompressed != oldValue else { return }
-      defaults.set(includeCompressed, forKey: "includeCompressed")
-      settingsChanged()
-    }
-  }
-  var grouping: Grouping {
-    didSet {
-      guard grouping != oldValue else { return }
-      defaults.set(grouping.rawValue, forKey: "grouping")
-      settingsChanged()
-    }
-  }
-  var interval: Double {
-    didSet {
-      guard interval != oldValue else { return }
-      guard interval >= 0.5 else {
-        interval = oldValue
-        return
-      }
-      defaults.set(interval, forKey: "interval")
-      sleepTask?.cancel()
-    }
-  }
-  var paused = false {
-    didSet {
-      guard paused != oldValue else { return }
-      if paused { sleepTask?.cancel() } else { wake() }
-    }
-  }
+  private(set) var scene: CoreScene?
+  private(set) var panel: Panel?
 
-  private(set) var snapshot: Snapshot?
-  private(set) var tree: TreeNode?
-  private(set) var previousTotals: [String: Int64] = [:]
-  private(set) var lastError: String?
-  var navigation = Navigation()
-
+  @ObservationIgnored private let core: CoreApp
   @ObservationIgnored private let defaults: UserDefaults
-  @ObservationIgnored private let collector = Collector()
   @ObservationIgnored private let demo = ProcessInfo.processInfo.environment["MEMMAP_DEMO"] == "1"
   @ObservationIgnored private var loop: Task<Void, Never>?
   @ObservationIgnored private var sleepTask: Task<Bool, Never>?
   @ObservationIgnored private var wakeRequested = false
-  @ObservationIgnored private var baselineStale = false
 
   init(defaults: UserDefaults = .standard) {
     self.defaults = defaults
-    mode = defaults.string(forKey: "mode").flatMap(Mode.init(rawValue:)) ?? .rss
-    includeCompressed = defaults.object(forKey: "includeCompressed") as? Bool ?? true
-    grouping = defaults.string(forKey: "grouping").flatMap(Grouping.init(rawValue:)) ?? .app
-    let stored = defaults.double(forKey: "interval")
-    interval = stored >= 0.5 ? stored : 2.0
+    core = CoreApp(settingsJSON: Self.storedSettings(defaults))
+    scene = core.scene()
+    panel = core.panel()
+  }
+
+  /// Settings JSON, migrated from the separate keys older versions saved.
+  private static func storedSettings(_ defaults: UserDefaults) -> String? {
+    if let json = defaults.string(forKey: "settings") { return json }
+    var legacy: [String: Any] = [:]
+    if let mode = defaults.string(forKey: "mode") { legacy["mode"] = mode }
+    if let grouping = defaults.string(forKey: "grouping") { legacy["grouping"] = grouping }
+    if let compressed = defaults.object(forKey: "includeCompressed") as? Bool { legacy["includeCompressed"] = compressed }
+    let interval = defaults.double(forKey: "interval")
+    if interval >= refreshIntervalRange.lowerBound { legacy["interval"] = interval }
+    guard !legacy.isEmpty, let data = try? JSONSerialization.data(withJSONObject: legacy) else { return nil }
+    return String(data: data, encoding: .utf8)
+  }
+
+  var settings: CoreSettings? { panel?.settings }
+
+  /// Sends an action to the core, such as `send("setMode", ["mode": "footprint"])`.
+  func send(_ type: String, _ fields: [String: Any] = [:]) {
+    handle(core.dispatch(type, fields))
   }
 
   func start() {
@@ -77,8 +53,17 @@ final class AppModel {
     }
   }
 
-  func refreshNow() {
-    wake()
+  func refreshNow() { wake() }
+
+  private func handle(_ effects: Effects) {
+    if effects.contains(.saveSettings) { defaults.set(core.settingsJSON, forKey: "settings") }
+    if effects.contains(.scene) { scene = core.scene() }
+    if effects.contains(.panel) { panel = core.panel() }
+    if effects.contains(.refreshNow) {
+      wake()
+    } else if effects.contains(.reschedule) {
+      sleepTask?.cancel()
+    }
   }
 
   private func wake() {
@@ -88,53 +73,28 @@ final class AppModel {
 
   private func refreshOnce() async {
     wakeRequested = false
+    let split = core.wantsSplit
+    let demo = demo
     do {
-      let next = demo ? Demo.snapshot() : try await collector.collect(split: mode == .sharedSplit)
-      snapshot = next
-      lastError = nil
-      rebuild(resetBaseline: false)
+      let snapshot = try await Task.detached(priority: .userInitiated) {
+        try Snapshot.collect(split: split, demo: demo)
+      }.value
+      handle(core.apply(snapshot))
     } catch {
-      lastError = String(describing: error)
+      send("setError", ["message": String(describing: error)])
     }
   }
 
   private func idle() async {
     while !Task.isCancelled {
       if wakeRequested { return }
-      let duration: Duration = paused ? .seconds(31_536_000) : .seconds(interval)
+      let paused = settings?.paused ?? false
+      let duration: Duration = paused ? .seconds(31_536_000) : .seconds(settings?.interval ?? 2)
       let task = Task { (try? await Task.sleep(for: duration)) != nil }
       sleepTask = task
       let elapsed = await task.value
       sleepTask = nil
-      if elapsed && !paused { return }
+      if elapsed && !(settings?.paused ?? false) { return }
     }
-  }
-
-  private func settingsChanged() {
-    rebuild(resetBaseline: true)
-  }
-
-  private func rebuild(resetBaseline: Bool) {
-    if resetBaseline {
-      previousTotals = [:]
-      baselineStale = true
-    } else {
-      previousTotals = baselineStale ? [:] : tree.map(Self.totals(of:)) ?? [:]
-      baselineStale = false
-    }
-    guard let snapshot else { return }
-    let next = buildTree(snapshot.processes, grouping: grouping, mode: mode, includeCompressed: includeCompressed)
-    tree = next
-    navigation.reconcile(with: next)
-  }
-
-  private static func totals(of root: TreeNode) -> [String: Int64] {
-    var result: [String: Int64] = [:]
-    func walk(_ node: TreeNode) {
-      result[node.id] = node.total
-      node.children.forEach(walk)
-    }
-    walk(root)
-    return result
   }
 }
