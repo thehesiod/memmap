@@ -1,42 +1,43 @@
 import AppKit
-import MemmapCore
+import MemmapKit
 import SwiftUI
 
 struct ToolbarView: View {
-  @Bindable var model: AppModel
-
-  private var compressedToggle: some View {
-    Toggle("Include compressed", isOn: compressedBinding)
-      .toggleStyle(.checkbox)
-      .disabled(model.mode == .footprint)
-      .fixedSize()
-  }
+  let model: AppModel
 
   var body: some View {
-    ToolbarFlow(spacing: 14, rowSpacing: 6) {
-      Picker("Mode", selection: $model.mode) {
-        Text("RSS").tag(Mode.rss)
-        Text("Shared split").tag(Mode.sharedSplit)
-          .help("Private memory plus an even share of each shared region. Processes you don't own (dashed outline) show RSS.")
-        Text("Footprint").tag(Mode.footprint)
+    if let panel = model.panel {
+      content(panel)
+    }
+  }
+
+  private func content(_ panel: Panel) -> some View {
+    let settings = panel.settings
+    return ToolbarFlow(spacing: 14, rowSpacing: 6) {
+      Picker("Mode", selection: binding(settings.mode) { model.send("setMode", ["mode": $0]) }) {
+        ForEach(panel.modes, id: \.mode) { option in
+          Text(option.label).tag(option.mode).help(option.help ?? "")
+        }
       }
       .pickerStyle(.segmented)
       .labelsHidden()
       .fixedSize()
 
-      if model.mode == .footprint {
-        compressedToggle.help("Footprint already includes compressed memory")
-      } else {
-        compressedToggle
-      }
+      Toggle(
+        "Include compressed",
+        isOn: binding(panel.compressedToggle.checked) { model.send("setIncludeCompressed", ["value": $0]) }
+      )
+      .toggleStyle(.checkbox)
+      .disabled(!panel.compressedToggle.enabled)
+      .help(panel.compressedToggle.help ?? "")
+      .fixedSize()
 
       HStack(spacing: 6) {
         Text("Group by")
-        Picker("Group by", selection: $model.grouping) {
-          Text("Process tree").tag(Grouping.processTree)
-          Text("App").tag(Grouping.app)
-          Text("Claude session").tag(Grouping.claudeSession)
-            .help("Processes started from each Claude Code session, including ones whose parent has exited")
+        Picker("Group by", selection: binding(settings.grouping) { model.send("setGrouping", ["grouping": $0]) }) {
+          ForEach(panel.groupings, id: \.grouping) { option in
+            Text(option.label).tag(option.grouping).help(option.help ?? "")
+          }
         }
         .pickerStyle(.segmented)
         .labelsHidden()
@@ -44,59 +45,31 @@ struct ToolbarView: View {
       .fixedSize()
 
       HStack(spacing: 4) {
+        let interval = binding(settings.interval) { model.send("setInterval", ["value": $0]) }
         Text("Refresh every")
-        IntervalField(value: $model.interval)
+        IntervalField(value: interval)
           .frame(width: 56)
-        Stepper("Interval", value: $model.interval, in: refreshIntervalRange, step: 0.5)
+        Stepper("Interval", value: interval, in: panel.intervalMin...panel.intervalMax, step: 0.5)
           .labelsHidden()
         Text("s")
       }
       .fixedSize()
 
-      Button(model.paused ? "Resume" : "Pause") { model.paused.toggle() }
+      Button(settings.paused ? "Resume" : "Pause") { model.send("setPaused", ["value": !settings.paused]) }
         .fixedSize()
 
-      status
+      Text(panel.status.text)
+        .foregroundStyle(panel.status.isError ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
         .lineLimit(1)
         .truncationMode(.middle)
-        .foregroundStyle(.secondary)
         .monospacedDigit()
     }
     .padding(.horizontal, 12)
     .padding(.vertical, 7)
   }
 
-  private var compressedBinding: Binding<Bool> {
-    Binding(
-      get: { model.mode == .footprint || model.includeCompressed },
-      set: { model.includeCompressed = $0 }
-    )
-  }
-
-  @ViewBuilder private var status: some View {
-    if let error = model.lastError {
-      Text("Refresh failed: \(error)").foregroundStyle(.red)
-    } else if let snapshot = model.snapshot {
-      Text(statusText(snapshot))
-    } else {
-      Text("Loading…")
-    }
-  }
-
-  private func statusText(_ snapshot: Snapshot) -> String {
-    let sys = snapshot.system
-    var parts = [
-      "Used \(formatBytes(sys.used)) of \(formatBytes(sys.physical))",
-      "compressor \(formatBytes(sys.compressor))",
-      "swap \(formatBytes(sys.swapUsed)) of \(formatBytes(sys.swapTotal))",
-      "\(snapshot.processes.count) procs",
-    ]
-    if model.mode == .sharedSplit {
-      parts.append(snapshot.inspected > 0 ? "\(snapshot.inspected) inspected" : "collecting…")
-    }
-    parts.append("\(Int(snapshot.collectedIn / .milliseconds(1))) ms")
-    if model.paused { parts.append("paused") }
-    return parts.joined(separator: " · ")
+  private func binding<T>(_ value: T, _ set: @escaping (T) -> Void) -> Binding<T> {
+    Binding(get: { value }, set: set)
   }
 }
 

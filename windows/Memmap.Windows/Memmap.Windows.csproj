@@ -1,0 +1,52 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.22621.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
+    <RootNamespace>Memmap</RootNamespace>
+    <AssemblyName>memmap</AssemblyName>
+    <Platforms>x64;ARM64</Platforms>
+    <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
+    <UseWinUI>true</UseWinUI>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <SelfContained>true</SelfContained>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- Program.cs has Main, for single-instance startup. -->
+    <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
+    <Version>0.1.0</Version>
+    <Product>memmap</Product>
+    <!-- Native AOT: a smaller app that starts faster and needs no JIT. -->
+    <PublishAot>true</PublishAot>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <!-- The Rust core: built with cargo and copied next to memmap.exe. -->
+  <PropertyGroup>
+    <CoreDir>$(MSBuildThisFileDirectory)..\..\core\</CoreDir>
+    <CargoTarget Condition="'$(Platform)' == 'ARM64'">aarch64-pc-windows-msvc</CargoTarget>
+    <CargoTarget Condition="'$(CargoTarget)' == ''">x86_64-pc-windows-msvc</CargoTarget>
+    <CoreDll>$(CoreDir)target\$(CargoTarget)\release\memmap_core.dll</CoreDll>
+  </PropertyGroup>
+  <Target Name="BuildRustCore" BeforeTargets="BeforeBuild" Condition="'$(SkipCargo)' != 'true'">
+    <Exec Command="cargo build --release --lib --target $(CargoTarget)" WorkingDirectory="$(CoreDir)" />
+  </Target>
+  <ItemGroup>
+    <None Include="$(CoreDll)" Link="memmap_core.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Graphics.Win2D" Version="1.4.0" />
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.0" />
+  </ItemGroup>
+
+  <!-- Unpackaged publish leaves out the app's compiled XAML resources; copy them in. -->
+  <Target Name="CopyXamlResourcesToPublish" AfterTargets="Publish">
+    <ItemGroup>
+      <XamlResources Include="$(OutDir)$(AssemblyName).pri;$(OutDir)*.xbf" />
+    </ItemGroup>
+    <Copy SourceFiles="@(XamlResources)" DestinationFolder="$(PublishDir)" />
+  </Target>
+</Project>

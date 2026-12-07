@@ -1,7 +1,6 @@
-import MemmapCore
+import AppKit
+import MemmapKit
 import SwiftUI
-
-private let changeThreshold: Int64 = 1_048_576
 
 struct DetailsPanel: View {
   let model: AppModel
@@ -9,11 +8,10 @@ struct DetailsPanel: View {
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 8) {
-        if let tree = model.tree, let key = model.navigation.detailsKey, let node = findNode(key, in: tree) {
-          details(node, in: tree)
+        if let details = model.panel?.details {
+          content(details)
         } else {
-          Text("Hover a box for details. Click to pin it. Double-click a group to zoom in.")
-            .foregroundStyle(.secondary)
+          Text(model.panel?.hint ?? "").foregroundStyle(.secondary)
         }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
@@ -24,23 +22,26 @@ struct DetailsPanel: View {
     .background(.background)
   }
 
-  @ViewBuilder private func details(_ node: TreeNode, in tree: TreeNode) -> some View {
-    Text(node.name)
+  @ViewBuilder private func content(_ details: Details) -> some View {
+    Text(details.name)
       .font(.headline)
       .textSelection(.enabled)
       .fixedSize(horizontal: false, vertical: true)
 
-    if let p = node.record {
+    if let p = details.process {
       HStack(spacing: 0) {
-        Text("PID \(String(p.pid)) · parent ")
-        if p.ppid != p.pid, findNode("pid:\(p.ppid)", in: tree) != nil {
-          Button(String(p.ppid)) { model.navigation.select(pid: p.ppid, in: tree) }
-            .buttonStyle(.link)
-            .help("Select the parent process")
-        } else {
-          Text(String(p.ppid))
+        Text("PID \(String(p.pid))")
+        if let ppid = p.ppid {
+          Text(" · parent ")
+          if p.parentSelectable {
+            Button(String(ppid)) { model.send("selectPid", ["pid": Int(ppid)]) }
+              .buttonStyle(.link)
+              .help("Select the parent process")
+          } else {
+            Text(String(ppid))
+          }
         }
-        Text(" · uid \(String(p.uid))")
+        Text(" · \(p.ownerText)")
       }
       .foregroundStyle(.secondary)
 
@@ -61,10 +62,11 @@ struct DetailsPanel: View {
     }
 
     Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 3) {
-      ForEach(rows(for: node), id: \.label) { row in
+      ForEach(Array(details.rows.enumerated()), id: \.offset) { _, row in
         GridRow {
           Text(row.label)
-          row.value
+          Text(row.value)
+            .foregroundStyle(row.tone == "up" ? .red : row.tone == "down" ? .green : .primary)
             .gridColumnAlignment(.trailing)
             .frame(maxWidth: .infinity, alignment: .trailing)
         }
@@ -72,45 +74,9 @@ struct DetailsPanel: View {
     }
     .monospacedDigit()
 
-    Label(
-      model.navigation.pinnedKey == node.id ? "Pinned. Click the box again to unpin." : "Click to pin. Double-click a group to zoom in.",
-      systemImage: model.navigation.pinnedKey == node.id ? "pin.fill" : "cursorarrow.click"
-    )
-    .font(.callout)
-    .foregroundStyle(.secondary)
-    .padding(.top, 4)
-  }
-
-  private struct Row {
-    let label: String
-    let value: Text
-  }
-
-  private func rows(for node: TreeNode) -> [Row] {
-    var rows = [Row(label: node.isGroup && node.record != nil ? "Counted here, with children" : "Counted here", value: Text(formatBytes(node.total)))]
-    if let previous = model.previousTotals[node.id] {
-      let delta = node.total - previous
-      if abs(delta) >= changeThreshold {
-        let text = (delta > 0 ? "+" : "−") + formatBytes(abs(delta))
-        rows.append(Row(label: "Change since last refresh", value: Text(text).foregroundStyle(delta > 0 ? .red : .green)))
-      }
-    }
-    if node.isGroup { rows.append(Row(label: "Processes", value: Text(String(leafCount(node))))) }
-    guard let p = node.record else { return rows }
-    if let session = p.session { rows.append(Row(label: "Claude session", value: Text(String(session.prefix(8))))) }
-    rows += [
-      Row(label: "RSS", value: Text(formatBytes(p.rss))),
-      Row(label: "Compressed", value: Text(formatBytes(p.compressed))),
-      Row(label: "Footprint", value: Text(formatBytes(p.footprint))),
-    ]
-    if model.mode == .sharedSplit, let s = p.split {
-      rows += [
-        Row(label: "Private resident", value: Text(formatBytes(s.privateResident))),
-        Row(label: "Shared resident", value: Text(formatBytes(s.sharedResident))),
-        Row(label: "Shared, its split", value: Text(formatBytes(s.sharedSplit))),
-        Row(label: "Largest shared region also in", value: Text("\(s.largestSharedAlsoIn) other processes")),
-      ]
-    }
-    return rows
+    Label(details.footer, systemImage: details.pinned ? "pin.fill" : "cursorarrow.click")
+      .font(.callout)
+      .foregroundStyle(.secondary)
+      .padding(.top, 4)
   }
 }
