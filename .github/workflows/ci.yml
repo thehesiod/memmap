@@ -54,6 +54,8 @@ jobs:
           cargo build --release --lib --manifest-path core/Cargo.toml
           swift build
           swift test
+      - name: Build the universal app
+        run: scripts/bundle.sh
 
   windows-app:
     runs-on: windows-latest

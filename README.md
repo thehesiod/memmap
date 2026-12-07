@@ -12,7 +12,7 @@ Each [release](https://github.com/thehesiod/memmap/releases) has a zip for each 
 
 ### macOS
 
-Unzip `memmap-<version>-macos.zip` and move `memmap.app` to `/Applications` or `~/Applications`. It needs macOS 14 or later.
+Unzip `memmap-<version>-macos.zip` and move `memmap.app` to `/Applications` or `~/Applications`. It is a universal app for Apple silicon and Intel Macs and needs macOS 14 or later.
 
 The app is signed ad hoc and not notarized, so the first time you open it macOS refuses with "Apple could not verify 'memmap' is free of malware". To allow it, open System Settings › Privacy & Security, scroll to the message about memmap, and click Open Anyway. Or remove the quarantine flag from the whole bundle:
 
